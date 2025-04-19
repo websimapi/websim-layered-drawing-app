@@ -213,6 +213,50 @@
             0% { transform: rotate(0deg); }
             100% { transform: rotate(360deg); }
         }
+        
+        #generate-image {
+            background-color: #4CAF50;
+            color: white;
+            font-weight: bold;
+            padding: 8px 15px;
+            border: none;
+            border-radius: 4px;
+            transition: background-color 0.3s;
+        }
+        
+        #generate-image:hover {
+            background-color: #45a049;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        
+        .generate-shortcut {
+            background-color: #4CAF50;
+            color: white;
+            font-weight: bold;
+            margin-left: auto;
+        }
+        
+        .generate-shortcut:hover {
+            background-color: #45a049;
+        }
+        
+        .generation-success {
+            color: #4CAF50;
+            font-weight: bold;
+            margin-top: 10px;
+            text-align: center;
+            display: none;
+        }
+        
+        .pulse-animation {
+            animation: pulse 1.5s ease-out;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
     </style>
 </head>
 <body>
@@ -232,6 +276,7 @@
                     <span id="size-display">5px</span>
                 </div>
                 <button id="clear-layer">Clear Layer</button>
+                <button id="quick-generate" class="generate-shortcut">Generate</button>
             </div>
             
             <div class="canvas-container">
@@ -267,6 +312,9 @@
         <p>The AI will analyze your drawing and create an image based on it.</p>
         <textarea id="generation-prompt" placeholder="Add additional details for the AI (optional)..."></textarea>
         <div class="loading-spinner" id="loading-spinner"></div>
+        <div class="generation-success" id="generation-success">
+            Generation successful! Image created.
+        </div>
         <div class="dialog-buttons">
             <button id="cancel-generation">Cancel</button>
             <button id="confirm-generation">Generate</button>
@@ -330,6 +378,9 @@
             document.getElementById('delete-layer').addEventListener('click', deleteActiveLayer);
             document.getElementById('clear-layer').addEventListener('click', clearActiveLayer);
             document.getElementById('generate-image').addEventListener('click', openGenerateDialog);
+            
+            // Quick generate button listener
+            document.getElementById('quick-generate').addEventListener('click', openGenerateDialog);
             
             // Generation dialog listeners
             document.getElementById('confirm-generation').addEventListener('click', generateImageFromLayer);
@@ -579,12 +630,29 @@
                 generatedImages.push(generatedImage);
                 addGeneratedImageToDOM(generatedImage);
                 
+                // Show success message and highlight the generated image
+                const successMessage = document.getElementById('generation-success');
+                successMessage.style.display = 'block';
+                setTimeout(() => {
+                    successMessage.style.display = 'none';
+                }, 3000);
+                
+                // Highlight the newly created item with a pulse animation
+                const generatedItems = document.querySelectorAll('.generated-item');
+                const latestItem = generatedItems[generatedItems.length - 1];
+                latestItem.classList.add('pulse-animation');
+                setTimeout(() => {
+                    latestItem.classList.remove('pulse-animation');
+                }, 1500);
+                
             } catch (error) {
                 console.error('Error generating image:', error);
                 alert('Failed to generate image. Please try again.');
             } finally {
                 spinner.style.display = 'none';
-                closeGenerateDialog();
+                setTimeout(() => {
+                    closeGenerateDialog();
+                }, 1500); // Keep dialog open briefly to show success message
             }
         }
 
@@ -645,4 +713,3 @@
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
 </html>
-

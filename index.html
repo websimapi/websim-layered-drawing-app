@@ -55,6 +55,13 @@
             border-bottom: 1px solid #eee;
         }
         
+        .layers-panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
         .layers-panel {
             flex: 1;
             overflow-y: auto;
@@ -114,6 +121,84 @@
             margin-top: 10px;
         }
         
+        .layer-controls-inline {
+            display: flex;
+            gap: 5px;
+        }
+        
+        .layer-generate-btn {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 2px 8px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        
+        .layer-generate-btn:hover {
+            background-color: #45a049;
+        }
+        
+        .generated-panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .generated-images-container {
+            flex: 1;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+            position: relative;
+        }
+        
+        .generated-item {
+            margin-bottom: 15px;
+            border: 1px solid #eee;
+            border-radius: 4px;
+            padding: 10px;
+        }
+        
+        .generated-item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        
+        .generated-image-stack {
+            position: relative;
+            min-height: 200px;
+            margin: 20px 0;
+        }
+        
+        .stacked-image {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            pointer-events: none;
+        }
+        
+        .stacked-image.active {
+            pointer-events: auto;
+        }
+        
+        .stack-controls {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 5px;
+        }
+        
+        .z-index-control {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
         button {
             padding: 5px 10px;
             background-color: #f0f0f0;
@@ -130,34 +215,6 @@
             display: flex;
             align-items: center;
             gap: 10px;
-        }
-        
-        .generated-panel-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 10px;
-        }
-        
-        .generated-images-container {
-            flex: 1;
-            overflow-y: auto;
-            border: 1px solid #ddd;
-            padding: 10px;
-        }
-        
-        .generated-item {
-            margin-bottom: 15px;
-            border: 1px solid #eee;
-            border-radius: 4px;
-            padding: 10px;
-        }
-        
-        .generated-item-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 8px;
         }
         
         .generate-dialog {
@@ -276,7 +333,6 @@
                     <span id="size-display">5px</span>
                 </div>
                 <button id="clear-layer">Clear Layer</button>
-                <button id="quick-generate" class="generate-shortcut">Generate</button>
             </div>
             
             <div class="canvas-container">
@@ -292,16 +348,19 @@
             <div class="layer-controls">
                 <button id="add-layer">Add Layer</button>
                 <button id="delete-layer">Delete Layer</button>
-                <button id="generate-image">Generate Image from Layer</button>
             </div>
         </div>
         
         <div class="right-panel">
             <div class="generated-panel-header">
                 <h3>Generated Images</h3>
+                <button id="toggle-stack-view" class="stack-view-toggle">Toggle Stack View</button>
             </div>
             <div class="generated-images-container" id="generated-images">
                 <!-- Generated images will be added here -->
+            </div>
+            <div class="generated-image-stack" id="image-stack" style="display: none;">
+                <!-- Stacked images will be displayed here -->
             </div>
         </div>
     </div>
@@ -339,6 +398,8 @@
         let brushColor = '#000000';
         let brushSize = 5;
         let generatedImages = [];
+        let currentGeneratingLayer = -1;
+        let isStackView = false;
 
         // Resize canvas to fit container
         function resizeCanvas() {
@@ -377,10 +438,6 @@
             document.getElementById('add-layer').addEventListener('click', addNewLayer);
             document.getElementById('delete-layer').addEventListener('click', deleteActiveLayer);
             document.getElementById('clear-layer').addEventListener('click', clearActiveLayer);
-            document.getElementById('generate-image').addEventListener('click', openGenerateDialog);
-            
-            // Quick generate button listener
-            document.getElementById('quick-generate').addEventListener('click', openGenerateDialog);
             
             // Generation dialog listeners
             document.getElementById('confirm-generation').addEventListener('click', generateImageFromLayer);
@@ -517,15 +574,30 @@
                     layer.name = nameInput.value;
                 });
                 
+                const controlsDiv = document.createElement('div');
+                controlsDiv.className = 'layer-controls-inline';
+                
                 const selectButton = document.createElement('button');
                 selectButton.textContent = 'Select';
                 selectButton.addEventListener('click', () => {
                     setActiveLayer(index);
                 });
                 
+                const generateButton = document.createElement('button');
+                generateButton.textContent = 'Generate';
+                generateButton.className = 'layer-generate-btn';
+                generateButton.addEventListener('click', () => {
+                    currentGeneratingLayer = index;
+                    setActiveLayer(index);
+                    openGenerateDialog();
+                });
+                
+                controlsDiv.appendChild(selectButton);
+                controlsDiv.appendChild(generateButton);
+                
                 layerItem.appendChild(visibilityCheckbox);
                 layerItem.appendChild(nameInput);
-                layerItem.appendChild(selectButton);
+                layerItem.appendChild(controlsDiv);
                 
                 layerItem.addEventListener('click', (e) => {
                     if (e.target === layerItem) {
@@ -568,23 +640,18 @@
             
             document.getElementById('dialog-backdrop').style.display = 'block';
             document.getElementById('generate-dialog').style.display = 'block';
-        }
-
-        function closeGenerateDialog() {
-            document.getElementById('dialog-backdrop').style.display = 'none';
-            document.getElementById('generate-dialog').style.display = 'none';
-            document.getElementById('generation-prompt').value = '';
+            currentGeneratingLayer = activeLayerIndex;
         }
 
         async function generateImageFromLayer() {
-            if (activeLayerIndex === -1) return;
+            if (currentGeneratingLayer === -1) return;
             
             const spinner = document.getElementById('loading-spinner');
             spinner.style.display = 'block';
             
             try {
                 // Get the active layer canvas data
-                const layerCanvas = layers[activeLayerIndex].canvas;
+                const layerCanvas = layers[currentGeneratingLayer].canvas;
                 const layerDataUrl = layerCanvas.toDataURL();
                 
                 // Get user prompt
@@ -609,7 +676,7 @@
                 
                 // Now generate an image based on the analysis and user prompt
                 const analysisText = analysis.content;
-                const generatePrompt = `Based on this drawing: ${analysisText}. ${userPrompt}. Create a polished version with transparent background.`;
+                const generatePrompt = `Based on this drawing: ${analysisText}. ${userPrompt}. Create a digital art version with COMPLETELY TRANSPARENT BACKGROUND (alpha channel transparency, not white). The drawing content should be visible with no background color at all.`;
                 
                 const generatedResult = await websim.imageGen({
                     prompt: generatePrompt,
@@ -620,15 +687,17 @@
                 // Create a new generated image item
                 const generatedImage = {
                     id: Date.now(),
-                    name: `Generated from ${layers[activeLayerIndex].name}`,
+                    name: `Generated from ${layers[currentGeneratingLayer].name}`,
                     url: generatedResult.url,
                     visible: true,
-                    source: activeLayerIndex,
-                    prompt: userPrompt
+                    source: currentGeneratingLayer,
+                    prompt: userPrompt,
+                    zIndex: 100 + generatedImages.length // Higher z-index for newer images
                 };
                 
                 generatedImages.push(generatedImage);
                 addGeneratedImageToDOM(generatedImage);
+                updateStackView();
                 
                 // Show success message and highlight the generated image
                 const successMessage = document.getElementById('generation-success');
@@ -677,6 +746,7 @@
             visibilityToggle.addEventListener('change', () => {
                 imageItem.visible = visibilityToggle.checked;
                 img.style.display = imageItem.visible ? 'block' : 'none';
+                updateStackView();
             });
             
             const deleteButton = document.createElement('button');
@@ -686,6 +756,7 @@
                 if (index !== -1) {
                     generatedImages.splice(index, 1);
                     itemDiv.remove();
+                    updateStackView();
                 }
             });
             
@@ -704,11 +775,84 @@
             itemDiv.appendChild(header);
             itemDiv.appendChild(img);
             
+            // Add Z-index controls
+            const stackControls = document.createElement('div');
+            stackControls.className = 'stack-controls';
+            
+            const zIndexControl = document.createElement('div');
+            zIndexControl.className = 'z-index-control';
+            
+            const bringForwardBtn = document.createElement('button');
+            bringForwardBtn.textContent = '↑';
+            bringForwardBtn.title = 'Bring Forward';
+            bringForwardBtn.addEventListener('click', () => {
+                imageItem.zIndex += 1;
+                updateStackView();
+            });
+            
+            const sendBackwardBtn = document.createElement('button');
+            sendBackwardBtn.textContent = '↓';
+            sendBackwardBtn.title = 'Send Backward';
+            sendBackwardBtn.addEventListener('click', () => {
+                imageItem.zIndex -= 1;
+                updateStackView();
+            });
+            
+            const zIndexLabel = document.createElement('span');
+            zIndexLabel.textContent = `Layer: ${imageItem.source + 1}`;
+            
+            zIndexControl.appendChild(zIndexLabel);
+            zIndexControl.appendChild(sendBackwardBtn);
+            zIndexControl.appendChild(bringForwardBtn);
+            
+            stackControls.appendChild(zIndexControl);
+            itemDiv.appendChild(stackControls);
+            
             container.appendChild(itemDiv);
+        }
+        
+        function updateStackView() {
+            const stackContainer = document.getElementById('image-stack');
+            stackContainer.innerHTML = '';
+            
+            // Sort images by z-index
+            const visibleImages = generatedImages
+                .filter(img => img.visible)
+                .sort((a, b) => a.zIndex - b.zIndex);
+                
+            // Create stacked display
+            visibleImages.forEach(imgItem => {
+                const img = document.createElement('img');
+                img.src = imgItem.url;
+                img.className = 'stacked-image';
+                img.style.zIndex = imgItem.zIndex;
+                stackContainer.appendChild(img);
+            });
+        }
+        
+        function toggleStackView() {
+            isStackView = !isStackView;
+            document.getElementById('generated-images').style.display = isStackView ? 'none' : 'block';
+            document.getElementById('image-stack').style.display = isStackView ? 'block' : 'none';
+            
+            if (isStackView) {
+                updateStackView();
+            }
+        }
+
+        function closeGenerateDialog() {
+            document.getElementById('dialog-backdrop').style.display = 'none';
+            document.getElementById('generate-dialog').style.display = 'none';
+            document.getElementById('generation-prompt').value = '';
         }
 
         // Initialize the app when the window loads
-        window.onload = init;
+        window.onload = function() {
+            init();
+            
+            // Add toggle stack view button
+            document.getElementById('toggle-stack-view').addEventListener('click', toggleStackView);
+        };
     </script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>

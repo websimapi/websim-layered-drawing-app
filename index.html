@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Layered Drawing App</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .app-container {
+            display: flex;
+            flex: 1;
+            gap: 20px;
+        }
+        
+        .left-panel {
+            flex: 3;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .right-panel {
+            flex: 2;
+            display: flex;
+            flex-direction: column;
+            border-left: 1px solid #ccc;
+            padding-left: 20px;
+        }
+        
+        .canvas-container {
+            position: relative;
+            border: 1px solid #ddd;
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        #drawing-canvas {
+            position: absolute;
+            background-color: transparent;
+            cursor: crosshair;
+        }
+        
+        .toolbar {
+            display: flex;
+            padding: 10px 0;
+            gap: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .layers-panel {
+            flex: 1;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin-top: 10px;
+        }
+        
+        .layer-item {
+            display: flex;
+            align-items: center;
+            padding: 8px;
+            margin-bottom: 5px;
+            background-color: #f9f9f9;
+            border-radius: 4px;
+        }
+        
+        .layer-item.active {
+            background-color: #e6f7ff;
+            border-left: 3px solid #1890ff;
+        }
+        
+        .layer-item input[type="checkbox"] {
+            margin-right: 10px;
+        }
+        
+        .layer-item input[type="text"] {
+            flex: 1;
+            border: none;
+            background: transparent;
+            padding: 3px;
+            margin-right: 10px;
+        }
+        
+        .layer-item input[type="text"]:focus {
+            background-color: white;
+            border: 1px solid #ddd;
+            outline: none;
+        }
+        
+        .layer-item button {
+            visibility: hidden;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            color: #666;
+            font-size: 16px;
+        }
+        
+        .layer-item:hover button {
+            visibility: visible;
+        }
+        
+        .layer-controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        button {
+            padding: 5px 10px;
+            background-color: #f0f0f0;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        
+        button:hover {
+            background-color: #e0e0e0;
+        }
+        
+        .color-picker {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .generated-panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .generated-images-container {
+            flex: 1;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+        }
+        
+        .generated-item {
+            margin-bottom: 15px;
+            border: 1px solid #eee;
+            border-radius: 4px;
+            padding: 10px;
+        }
+        
+        .generated-item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        
+        .generate-dialog {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            z-index: 1000;
+            width: 400px;
+        }
+        
+        .dialog-backdrop {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0,0,0,0.5);
+            z-index: 999;
+        }
+        
+        textarea {
+            width: 100%;
+            height: 100px;
+            margin-bottom: 15px;
+            padding: 8px;
+        }
+        
+        .dialog-buttons {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+        
+        .loading-spinner {
+            display: none;
+            margin: 10px auto;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 2s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <h1>Layered Drawing App</h1>
+    <div class="app-container">
+        <div class="left-panel">
+            <div class="toolbar">
+                <button id="brush-tool" class="active">Brush</button>
+                <button id="eraser-tool">Eraser</button>
+                <div class="color-picker">
+                    <label for="brush-color">Color:</label>
+                    <input type="color" id="brush-color" value="#000000">
+                </div>
+                <div>
+                    <label for="brush-size">Size:</label>
+                    <input type="range" id="brush-size" min="1" max="50" value="5">
+                    <span id="size-display">5px</span>
+                </div>
+                <button id="clear-layer">Clear Layer</button>
+            </div>
+            
+            <div class="canvas-container">
+                <canvas id="drawing-canvas"></canvas>
+            </div>
+            
+            <div class="layers-panel-header">
+                <h3>Layers</h3>
+            </div>
+            <div class="layers-panel" id="layers-list">
+                <!-- Layers will be added here dynamically -->
+            </div>
+            <div class="layer-controls">
+                <button id="add-layer">Add Layer</button>
+                <button id="delete-layer">Delete Layer</button>
+                <button id="generate-image">Generate Image from Layer</button>
+            </div>
+        </div>
+        
+        <div class="right-panel">
+            <div class="generated-panel-header">
+                <h3>Generated Images</h3>
+            </div>
+            <div class="generated-images-container" id="generated-images">
+                <!-- Generated images will be added here -->
+            </div>
+        </div>
+    </div>
+    
+    <div class="dialog-backdrop" id="dialog-backdrop"></div>
+    <div class="generate-dialog" id="generate-dialog">
+        <h3>Generate Image</h3>
+        <p>The AI will analyze your drawing and create an image based on it.</p>
+        <textarea id="generation-prompt" placeholder="Add additional details for the AI (optional)..."></textarea>
+        <div class="loading-spinner" id="loading-spinner"></div>
+        <div class="dialog-buttons">
+            <button id="cancel-generation">Cancel</button>
+            <button id="confirm-generation">Generate</button>
+        </div>
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+        }
+    }
+    </script>
+
+    <script>
+        // Canvas and drawing setup
+        const canvas = document.getElementById('drawing-canvas');
+        const ctx = canvas.getContext('2d');
+        let isDrawing = false;
+        let layers = [];
+        let activeLayerIndex = -1;
+        let tool = 'brush';
+        let brushColor = '#000000';
+        let brushSize = 5;
+        let generatedImages = [];
+
+        // Resize canvas to fit container
+        function resizeCanvas() {
+            const container = document.querySelector('.canvas-container');
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+            redrawAllLayers();
+        }
+
+        // Initialize the app
+        function init() {
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            
+            // Add event listeners for drawing
+            canvas.addEventListener('mousedown', startDrawing);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', stopDrawing);
+            canvas.addEventListener('mouseout', stopDrawing);
+            
+            // Tool selection listeners
+            document.getElementById('brush-tool').addEventListener('click', () => setTool('brush'));
+            document.getElementById('eraser-tool').addEventListener('click', () => setTool('eraser'));
+            
+            // Color and size listeners
+            document.getElementById('brush-color').addEventListener('input', (e) => {
+                brushColor = e.target.value;
+            });
+            
+            document.getElementById('brush-size').addEventListener('input', (e) => {
+                brushSize = parseInt(e.target.value);
+                document.getElementById('size-display').textContent = `${brushSize}px`;
+            });
+            
+            // Layer management listeners
+            document.getElementById('add-layer').addEventListener('click', addNewLayer);
+            document.getElementById('delete-layer').addEventListener('click', deleteActiveLayer);
+            document.getElementById('clear-layer').addEventListener('click', clearActiveLayer);
+            document.getElementById('generate-image').addEventListener('click', openGenerateDialog);
+            
+            // Generation dialog listeners
+            document.getElementById('confirm-generation').addEventListener('click', generateImageFromLayer);
+            document.getElementById('cancel-generation').addEventListener('click', closeGenerateDialog);
+            document.getElementById('dialog-backdrop').addEventListener('click', closeGenerateDialog);
+            
+            // Add initial layer
+            addNewLayer();
+        }
+
+        // Drawing functions
+        function startDrawing(e) {
+            if (activeLayerIndex === -1) return;
+            
+            isDrawing = true;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // Create a new temporary canvas for the active layer
+            const layerCanvas = document.createElement('canvas');
+            layerCanvas.width = canvas.width;
+            layerCanvas.height = canvas.height;
+            const layerCtx = layerCanvas.getContext('2d');
+            
+            // Copy the current layer content to the temporary canvas
+            layerCtx.drawImage(layers[activeLayerIndex].canvas, 0, 0);
+            
+            // Begin drawing on the temporary canvas
+            layerCtx.beginPath();
+            layerCtx.moveTo(x, y);
+            
+            // Set drawing styles
+            if (tool === 'brush') {
+                layerCtx.strokeStyle = brushColor;
+                layerCtx.globalCompositeOperation = 'source-over';
+            } else if (tool === 'eraser') {
+                layerCtx.strokeStyle = '#ffffff';
+                layerCtx.globalCompositeOperation = 'destination-out';
+            }
+            
+            layerCtx.lineWidth = brushSize;
+            layerCtx.lineCap = 'round';
+            layerCtx.lineJoin = 'round';
+            
+            // Update the active layer canvas
+            layers[activeLayerIndex].canvas = layerCanvas;
+            layers[activeLayerIndex].context = layerCtx;
+            
+            // Redraw all layers
+            redrawAllLayers();
+        }
+
+        function draw(e) {
+            if (!isDrawing || activeLayerIndex === -1) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            const layerCtx = layers[activeLayerIndex].context;
+            layerCtx.lineTo(x, y);
+            layerCtx.stroke();
+            
+            // Redraw all layers
+            redrawAllLayers();
+        }
+
+        function stopDrawing() {
+            isDrawing = false;
+        }
+
+        // Layer management functions
+        function addNewLayer() {
+            const layerCanvas = document.createElement('canvas');
+            layerCanvas.width = canvas.width;
+            layerCanvas.height = canvas.height;
+            
+            const layer = {
+                id: Date.now(),
+                name: `Layer ${layers.length + 1}`,
+                visible: true,
+                canvas: layerCanvas,
+                context: layerCanvas.getContext('2d')
+            };
+            
+            layers.push(layer);
+            setActiveLayer(layers.length - 1);
+            updateLayersList();
+        }
+
+        function deleteActiveLayer() {
+            if (activeLayerIndex === -1 || layers.length <= 1) return;
+            
+            layers.splice(activeLayerIndex, 1);
+            activeLayerIndex = Math.min(activeLayerIndex, layers.length - 1);
+            if (activeLayerIndex === -1 && layers.length > 0) {
+                activeLayerIndex = 0;
+            }
+            
+            updateLayersList();
+            redrawAllLayers();
+        }
+
+        function clearActiveLayer() {
+            if (activeLayerIndex === -1) return;
+            
+            const layerCanvas = layers[activeLayerIndex].canvas;
+            layers[activeLayerIndex].context.clearRect(0, 0, layerCanvas.width, layerCanvas.height);
+            redrawAllLayers();
+        }
+
+        function updateLayersList() {
+            const layersList = document.getElementById('layers-list');
+            layersList.innerHTML = '';
+            
+            layers.forEach((layer, index) => {
+                const layerItem = document.createElement('div');
+                layerItem.className = `layer-item ${index === activeLayerIndex ? 'active' : ''}`;
+                layerItem.dataset.index = index;
+                
+                const visibilityCheckbox = document.createElement('input');
+                visibilityCheckbox.type = 'checkbox';
+                visibilityCheckbox.checked = layer.visible;
+                visibilityCheckbox.addEventListener('change', () => {
+                    layer.visible = visibilityCheckbox.checked;
+                    redrawAllLayers();
+                });
+                
+                const nameInput = document.createElement('input');
+                nameInput.type = 'text';
+                nameInput.value = layer.name;
+                nameInput.addEventListener('change', () => {
+                    layer.name = nameInput.value;
+                });
+                
+                const selectButton = document.createElement('button');
+                selectButton.textContent = 'Select';
+                selectButton.addEventListener('click', () => {
+                    setActiveLayer(index);
+                });
+                
+                layerItem.appendChild(visibilityCheckbox);
+                layerItem.appendChild(nameInput);
+                layerItem.appendChild(selectButton);
+                
+                layerItem.addEventListener('click', (e) => {
+                    if (e.target === layerItem) {
+                        setActiveLayer(index);
+                    }
+                });
+                
+                layersList.appendChild(layerItem);
+            });
+        }
+
+        function setActiveLayer(index) {
+            activeLayerIndex = index;
+            updateLayersList();
+        }
+
+        function redrawAllLayers() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            layers.forEach(layer => {
+                if (layer.visible) {
+                    ctx.drawImage(layer.canvas, 0, 0);
+                }
+            });
+        }
+
+        // Tool functions
+        function setTool(selectedTool) {
+            tool = selectedTool;
+            document.getElementById('brush-tool').classList.toggle('active', tool === 'brush');
+            document.getElementById('eraser-tool').classList.toggle('active', tool === 'eraser');
+        }
+
+        // Image generation functions
+        function openGenerateDialog() {
+            if (activeLayerIndex === -1) {
+                alert('Please select a layer first');
+                return;
+            }
+            
+            document.getElementById('dialog-backdrop').style.display = 'block';
+            document.getElementById('generate-dialog').style.display = 'block';
+        }
+
+        function closeGenerateDialog() {
+            document.getElementById('dialog-backdrop').style.display = 'none';
+            document.getElementById('generate-dialog').style.display = 'none';
+            document.getElementById('generation-prompt').value = '';
+        }
+
+        async function generateImageFromLayer() {
+            if (activeLayerIndex === -1) return;
+            
+            const spinner = document.getElementById('loading-spinner');
+            spinner.style.display = 'block';
+            
+            try {
+                // Get the active layer canvas data
+                const layerCanvas = layers[activeLayerIndex].canvas;
+                const layerDataUrl = layerCanvas.toDataURL();
+                
+                // Get user prompt
+                const userPrompt = document.getElementById('generation-prompt').value;
+                
+                // First, analyze the drawing
+                const analysis = await websim.chat.completions.create({
+                    messages: [
+                        {
+                            role: "system",
+                            content: "You are an expert at analyzing drawings and sketches. Describe what you see in this image, focusing on shapes, colors, and composition. Be detailed but concise."
+                        },
+                        {
+                            role: "user",
+                            content: [
+                                { type: "text", text: "Analyze this drawing and describe what you see:" },
+                                { type: "image_url", image_url: { url: layerDataUrl } }
+                            ]
+                        }
+                    ]
+                });
+                
+                // Now generate an image based on the analysis and user prompt
+                const analysisText = analysis.content;
+                const generatePrompt = `Based on this drawing: ${analysisText}. ${userPrompt}. Create a polished version with transparent background.`;
+                
+                const generatedResult = await websim.imageGen({
+                    prompt: generatePrompt,
+                    width: layerCanvas.width,
+                    height: layerCanvas.height
+                });
+                
+                // Create a new generated image item
+                const generatedImage = {
+                    id: Date.now(),
+                    name: `Generated from ${layers[activeLayerIndex].name}`,
+                    url: generatedResult.url,
+                    visible: true,
+                    source: activeLayerIndex,
+                    prompt: userPrompt
+                };
+                
+                generatedImages.push(generatedImage);
+                addGeneratedImageToDOM(generatedImage);
+                
+            } catch (error) {
+                console.error('Error generating image:', error);
+                alert('Failed to generate image. Please try again.');
+            } finally {
+                spinner.style.display = 'none';
+                closeGenerateDialog();
+            }
+        }
+
+        function addGeneratedImageToDOM(imageItem) {
+            const container = document.getElementById('generated-images');
+            
+            const itemDiv = document.createElement('div');
+            itemDiv.className = 'generated-item';
+            itemDiv.dataset.id = imageItem.id;
+            
+            const header = document.createElement('div');
+            header.className = 'generated-item-header';
+            
+            const title = document.createElement('h4');
+            title.textContent = imageItem.name;
+            
+            const controls = document.createElement('div');
+            
+            const visibilityToggle = document.createElement('input');
+            visibilityToggle.type = 'checkbox';
+            visibilityToggle.checked = imageItem.visible;
+            visibilityToggle.addEventListener('change', () => {
+                imageItem.visible = visibilityToggle.checked;
+                img.style.display = imageItem.visible ? 'block' : 'none';
+            });
+            
+            const deleteButton = document.createElement('button');
+            deleteButton.textContent = '🗑️';
+            deleteButton.addEventListener('click', () => {
+                const index = generatedImages.findIndex(img => img.id === imageItem.id);
+                if (index !== -1) {
+                    generatedImages.splice(index, 1);
+                    itemDiv.remove();
+                }
+            });
+            
+            const img = document.createElement('img');
+            img.src = imageItem.url;
+            img.style.display = imageItem.visible ? 'block' : 'none';
+            img.style.maxWidth = '100%';
+            img.style.borderRadius = '4px';
+            
+            controls.appendChild(visibilityToggle);
+            controls.appendChild(deleteButton);
+            
+            header.appendChild(title);
+            header.appendChild(controls);
+            
+            itemDiv.appendChild(header);
+            itemDiv.appendChild(img);
+            
+            container.appendChild(itemDiv);
+        }
+
+        // Initialize the app when the window loads
+        window.onload = init;
+    </script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
+
